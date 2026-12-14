@@ -38,6 +38,11 @@ import com.openjarvis.ui.theme.VoidColor
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onSaveProvider: (String, String, String, String) -> Unit,
+    initialTtsEngine: String = "SYSTEM",
+    initialTtsStyle: String = "MAYA",
+    initialTtsApiKey: String = "",
+    initialTtsModel: String = "",
+    onSaveVoice: (String, String, String, String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var selectedProvider by remember { mutableStateOf("Groq") }
@@ -53,6 +58,12 @@ fun SettingsScreen(
     var speakResults by remember { mutableStateOf(true) }
     var speechRate by remember { mutableStateOf(1.05f) }
     var sttMode by remember { mutableStateOf("Push to Talk") }
+    var ttsEngine by remember { mutableStateOf(initialTtsEngine) }
+    var ttsStyle by remember { mutableStateOf(initialTtsStyle) }
+    var ttsApiKey by remember { mutableStateOf(initialTtsApiKey) }
+    var ttsModel by remember { mutableStateOf(initialTtsModel) }
+    val ttsEngineLabels = listOf("SYSTEM", "GEMINI", "OPENAI")
+    val ttsStyleLabels = listOf("MAYA", "FRIDAY", "VENOM")
     
     LaunchedEffect(selectedProvider) {
         showBaseUrlField = selectedProvider == "Custom"
@@ -264,6 +275,173 @@ fun SettingsScreen(
                                     fontWeight = FontWeight(500),
                                     fontSize = 12.sp,
                                     color = VoidColor.Green
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // TTS engine selector
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val idx = ttsEngineLabels.indexOf(ttsEngine)
+                                ttsEngine = ttsEngineLabels[(idx + 1) % ttsEngineLabels.size]
+                                onSaveVoice(ttsEngine, ttsStyle, ttsApiKey, ttsModel)
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = VoidColor.Void900,
+                        border = BorderStroke(1.dp, VoidColor.BorderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "TTS Engine",
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight(500),
+                                        fontSize = 14.sp,
+                                        color = VoidColor.TextPrimary
+                                    )
+                                )
+                                Text(
+                                    text = when (ttsEngine) {
+                                        "GEMINI" -> "Gemini cloud voice · uses Gemini key"
+                                        "OPENAI" -> "OpenAI cloud voice · uses OpenAI key"
+                                        else -> "Offline Android TTS · Hindi (hi-IN)"
+                                    },
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight(400),
+                                        fontSize = 11.sp,
+                                        color = VoidColor.TextDisabled
+                                    )
+                                )
+                            }
+                            Text(
+                                text = when (ttsEngine) {
+                                    "GEMINI" -> "Gemini"
+                                    "OPENAI" -> "OpenAI"
+                                    else -> "System"
+                                },
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight(500),
+                                    fontSize = 12.sp,
+                                    color = VoidColor.Violet
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Voice style selector
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val idx = ttsStyleLabels.indexOf(ttsStyle)
+                                ttsStyle = ttsStyleLabels[(idx + 1) % ttsStyleLabels.size]
+                                onSaveVoice(ttsEngine, ttsStyle, ttsApiKey, ttsModel)
+                            },
+                        shape = RoundedCornerShape(16.dp),
+                        color = VoidColor.Void900,
+                        border = BorderStroke(1.dp, VoidColor.BorderSubtle)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Voice Style",
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight(500),
+                                        fontSize = 14.sp,
+                                        color = VoidColor.TextPrimary
+                                    )
+                                )
+                                Text(
+                                    text = when (ttsStyle) {
+                                        "FRIDAY" -> "Bright female · quick delivery"
+                                        "VENOM" -> "Deep male · calm delivery"
+                                        else -> "Warm female · classic Maya"
+                                    },
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.Default,
+                                        fontWeight = FontWeight(400),
+                                        fontSize = 11.sp,
+                                        color = VoidColor.TextDisabled
+                                    )
+                                )
+                            }
+                            Text(
+                                text = when (ttsStyle) {
+                                    "FRIDAY" -> "Friday"
+                                    "VENOM" -> "Venom"
+                                    else -> "Maya"
+                                },
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight(500),
+                                    fontSize = 12.sp,
+                                    color = VoidColor.Violet
+                                )
+                            )
+                        }
+                    }
+
+                    if (ttsEngine != "SYSTEM") {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        FloatingLabelTextField(
+                            value = ttsApiKey,
+                            onValueChange = { ttsApiKey = it },
+                            label = if (ttsEngine == "GEMINI") "Gemini API Key" else "OpenAI API Key",
+                            isFocused = false,
+                            isPassword = true
+                        )
+
+                        FloatingLabelTextField(
+                            value = ttsModel,
+                            onValueChange = { ttsModel = it },
+                            label = "TTS Model (optional, default auto)",
+                            isFocused = false
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSaveVoice(ttsEngine, ttsStyle, ttsApiKey, ttsModel)
+                                    lastSaved = System.currentTimeMillis()
+                                    savedVisible = true
+                                },
+                            shape = RoundedCornerShape(16.dp),
+                            color = VoidColor.Void800,
+                            border = BorderStroke(1.dp, VoidColor.BorderSubtle)
+                        ) {
+                            Text(
+                                text = "Save Voice Settings",
+                                modifier = Modifier.padding(16.dp),
+                                style = TextStyle(
+                                    fontFamily = FontFamily.Default,
+                                    fontWeight = FontWeight(600),
+                                    fontSize = 13.sp,
+                                    color = VoidColor.Violet
                                 )
                             )
                         }

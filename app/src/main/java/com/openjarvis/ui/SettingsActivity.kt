@@ -13,11 +13,15 @@ import androidx.security.crypto.MasterKey
 import com.openjarvis.R
 import com.openjarvis.ui.settings.SettingsScreen
 import com.openjarvis.ui.theme.OpenJarvisTheme
+import com.openjarvis.voice.TtsEngineType
+import com.openjarvis.voice.VoiceManager
+import com.openjarvis.voice.VoiceStyle
 
 class SettingsActivity : ComponentActivity() {
     
     private lateinit var masterKey: MasterKey
     private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var voiceManager: VoiceManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +41,8 @@ class SettingsActivity : ComponentActivity() {
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
         
+        voiceManager = VoiceManager(this)
+        
         setContent {
             OpenJarvisTheme {
                 SettingsScreen(
@@ -44,10 +50,25 @@ class SettingsActivity : ComponentActivity() {
                     onSaveProvider = { name, baseUrl, apiKey, model ->
                         saveProviderSettings(name, baseUrl, apiKey, model)
                     },
+                    initialTtsEngine = voiceManager.getTtsEngineType().name,
+                    initialTtsStyle = voiceManager.getTtsStyle().name,
+                    initialTtsApiKey = voiceManager.getTtsApiKey(),
+                    initialTtsModel = voiceManager.getTtsModel(),
+                    onSaveVoice = { engine, style, apiKey, model ->
+                        voiceManager.setTtsStyle(VoiceStyle.fromName(style))
+                        voiceManager.setTtsApiKey(apiKey)
+                        voiceManager.setTtsModel(model)
+                        voiceManager.setTtsEngineType(TtsEngineType.fromName(engine))
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
         }
+    }
+    
+    override fun onDestroy() {
+        voiceManager.release()
+        super.onDestroy()
     }
     
     private fun saveProviderSettings(name: String, baseUrl: String, apiKey: String, model: String) {

@@ -6,68 +6,90 @@ import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.util.UUID
 
-class AndroidTTSEngine(private val context: Context) {
+class AndroidTTSEngine(private val context: Context) : TTSEngine {
 
     private var tts: TextToSpeech? = null
     private var isReady = false
     private var speechRate = 1.05f
-    private var pitch = 0.95f
+    private var pitch = 1.12f
+    private var pendingText: String? = null
+    private var pendingQueued = false
 
     init {
         tts = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 isReady = true
-                tts?.language = Locale.US
+                applyHindiLocale()
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(pitch)
-                
+
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
                     override fun onDone(utteranceId: String?) {}
                     override fun onError(utteranceId: String?) {}
                 })
+
+                pendingText?.let { text ->
+                    pendingText = null
+                    if (pendingQueued) speakQueued(text) else speak(text)
+                }
             }
         }
     }
 
-    fun speak(text: String) {
-        if (!isReady) return
-        
-        val clean = text
+    private fun applyHindiLocale() {
+        val engine = tts ?: return
+        val hindi = Locale("hi", "IN")
+        val result = engine.setLanguage(hindi)
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            val fallback = engine.setLanguage(Locale.getDefault())
+            if (fallback == TextToSpeech.LANG_MISSING_DATA || fallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.language = Locale.US
+            }
+        }
+    }
+
+    private fun clean(text: String): String =
+        text
             .replace(Regex("\\[\\{.*?\\}\\]"), "")
             .replace(Regex("[\\[\\]{}\":]"), " ")
             .trim()
-        
+
+    override fun speak(text: String) {
+        val clean = clean(text)
         if (clean.isBlank()) return
-        
+        if (!isReady) {
+            pendingText = text
+            pendingQueued = false
+            return
+        }
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
 
-    fun speakQueued(text: String) {
-        if (!isReady) return
-        
-        val clean = text
-            .replace(Regex("\\[\\{.*?\\}\\]"), "")
-            .replace(Regex("[\\[\\]{}\":]"), " ")
-            .trim()
-        
+    override fun speakQueued(text: String) {
+        val clean = clean(text)
         if (clean.isBlank()) return
-        
+        if (!isReady) {
+            pendingText = text
+            pendingQueued = true
+            return
+        }
         val utteranceId = "jarvis_${UUID.randomUUID()}"
         tts?.speak(clean, TextToSpeech.QUEUE_ADD, null, utteranceId)
     }
 
-    fun stop() {
+    override fun stop() {
+        pendingText = null
         tts?.stop()
     }
 
-    fun setSpeechRate(rate: Float) {
+    override fun setSpeechRate(rate: Float) {
         speechRate = rate.coerceIn(0.5f, 2.0f)
         tts?.setSpeechRate(speechRate)
     }
 
-    fun setPitch(pitchValue: Float) {
+    override fun setPitch(pitchValue: Float) {
         pitch = pitchValue.coerceIn(0.5f, 2.0f)
         tts?.setPitch(pitch)
     }
@@ -75,9 +97,9 @@ class AndroidTTSEngine(private val context: Context) {
     fun getSpeechRate(): Float = speechRate
     fun getPitch(): Float = pitch
 
-    fun isSpeaking(): Boolean = tts?.isSpeaking ?: false
+    override fun isSpeaking(): Boolean = tts?.isSpeaking ?: false
 
-    fun release() {
+    override fun release() {
         tts?.stop()
         tts?.shutdown()
         tts = null
