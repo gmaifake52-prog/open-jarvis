@@ -19,33 +19,33 @@ class AutomationManager(private val context: Context) {
     val automationsFlow: StateFlow<List<Automation>> = _automationsFlow
     
     suspend fun loadAutomations() {
-        _automationsFlow.value = dao.getAll()
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
     }
     
     suspend fun createAutomation(automation: Automation): String = withContext(Dispatchers.IO) {
-        dao.insert(automation)
+        dao.insert(automation.toEntity())
         
         scheduleAutomation(automation)
         
-        _automationsFlow.value = dao.getAll()
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
         automation.id
     }
     
     suspend fun updateAutomation(automation: Automation) = withContext(Dispatchers.IO) {
-        dao.update(automation)
+        dao.update(automation.toEntity())
         cancelAutomation(automation.id)
         
         if (automation.enabled) {
             scheduleAutomation(automation)
         }
         
-        _automationsFlow.value = dao.getAll()
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
     }
     
     suspend fun deleteAutomation(id: String) = withContext(Dispatchers.IO) {
         cancelAutomation(id)
         dao.delete(id)
-        _automationsFlow.value = dao.getAll()
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
     }
     
     suspend fun toggleAutomation(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -54,17 +54,17 @@ class AutomationManager(private val context: Context) {
         dao.update(updated)
         
         if (enabled) {
-            scheduleAutomation(updated)
+            scheduleAutomation(updated.toAutomation())
         } else {
             cancelAutomation(id)
         }
         
-        _automationsFlow.value = dao.getAll()
+        _automationsFlow.value = dao.getAll().map { it.toAutomation() }
     }
     
     suspend fun runNow(id: String) = withContext(Dispatchers.IO) {
         val automation = dao.getById(id) ?: return@withContext
-        executeAutomation(automation)
+        executeAutomation(automation.toAutomation())
     }
     
     private suspend fun scheduleAutomation(automation: Automation) {
@@ -143,7 +143,7 @@ class AutomationManager(private val context: Context) {
             lastResult = result,
             runCount = automation.runCount + 1
         )
-        dao.update(updated)
+        dao.update(updated.toEntity())
     }
     
     private fun calculateDelay(targetHour: Int, targetMinute: Int): Long {
@@ -220,5 +220,58 @@ class AutomationManager(private val context: Context) {
         data class Weekly(val dayOfWeek: Int, val hour: Int, val minute: Int) : AutomationSchedule()
         data class Interval(val intervalMs: Long) : AutomationSchedule()
         data class Once(val atMs: Long) : AutomationSchedule()
+    }
+    private fun AutomationEntity.toAutomation(): Automation = Automation(
+        id = id,
+        name = name,
+        command = command,
+        schedule = when (scheduleType) {
+            "DAILY" -> AutomationSchedule.Daily(scheduleHour, scheduleMinute)
+            "WEEKLY" -> AutomationSchedule.Weekly(scheduleDayOfWeek, scheduleHour, scheduleMinute)
+            "INTERVAL" -> AutomationSchedule.Interval(scheduleIntervalMs)
+            else -> AutomationSchedule.Once(scheduleIntervalMs)
+        },
+        enabled = enabled,
+        lastRun = lastRun,
+        lastResult = lastResult,
+        runCount = runCount
+    )
+
+    private fun Automation.toEntity(): AutomationEntity {
+        val schedule = schedule
+        return AutomationEntity(
+            id = id,
+            name = name,
+            command = command,
+            scheduleType = when (schedule) {
+                is AutomationSchedule.Daily -> "DAILY"
+                is AutomationSchedule.Weekly -> "WEEKLY"
+                is AutomationSchedule.Interval -> "INTERVAL"
+                is AutomationSchedule.Once -> "ONCE"
+            },
+            scheduleHour = when (schedule) {
+                is AutomationSchedule.Daily -> schedule.hour
+                is AutomationSchedule.Weekly -> schedule.hour
+                else -> 0
+            },
+            scheduleMinute = when (schedule) {
+                is AutomationSchedule.Daily -> schedule.minute
+                is AutomationSchedule.Weekly -> schedule.minute
+                else -> 0
+            },
+            scheduleDayOfWeek = when (schedule) {
+                is AutomationSchedule.Weekly -> schedule.dayOfWeek
+                else -> 0
+            },
+            scheduleIntervalMs = when (schedule) {
+                is AutomationSchedule.Interval -> schedule.intervalMs
+                is AutomationSchedule.Once -> schedule.atMs
+                else -> 0
+            },
+            enabled = enabled,
+            lastRun = lastRun,
+            lastResult = lastResult,
+            runCount = runCount
+        )
     }
 }
