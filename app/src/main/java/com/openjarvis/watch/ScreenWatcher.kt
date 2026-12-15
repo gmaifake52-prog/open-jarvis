@@ -23,7 +23,8 @@ class ScreenWatcher(private val context: Context, private val agentCore: com.ope
     val state: StateFlow<WatcherState> = _state
     
     private val rules = mutableListOf<WatchRule>()
-    private val screenReader = ScreenReader(context)
+    private val lastTriggered = mutableMapOf<String, Long>()
+    private val screenReader = JarvisAccessibilityService.instance?.let { ScreenReader(it) }
     private val graphifyRepo = GraphifyRepository(context)
     private val batteryManager = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
     
@@ -67,7 +68,8 @@ class ScreenWatcher(private val context: Context, private val agentCore: com.ope
             
             for (rule in rules) {
                 if (!rule.enabled) continue
-                if (now - rule.lastTriggered < rule.cooldownMs) continue
+                val last = lastTriggered[rule.id] ?: 0L
+                if (now - last < rule.cooldownMs) continue
                 
                 val triggered = when (val trigger = rule.trigger) {
                     is WatchTrigger.TextAppears -> {
@@ -87,7 +89,7 @@ class ScreenWatcher(private val context: Context, private val agentCore: com.ope
                 
                 if (triggered) {
                     executeAction(rule.action, screenText)
-                    rule.lastTriggered = now
+                    lastTriggered[rule.id] = now
                 }
             }
         } catch (e: Exception) {
@@ -116,7 +118,8 @@ class ScreenWatcher(private val context: Context, private val agentCore: com.ope
     
     private fun getCurrentScreenText(): String {
         return try {
-            screenReader.extractAllText()
+            val service = JarvisAccessibilityService.instance ?: return ""
+            ScreenReader(service).extractAllText()
         } catch (e: Exception) {
             ""
         }
@@ -124,10 +127,10 @@ class ScreenWatcher(private val context: Context, private val agentCore: com.ope
     
     private fun getCurrentPackage(): String {
         return try {
-            val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            val runningTasks = context.getSystemService(Context.ACTIVITY_SERVICE)
-                .javaClass.getMethod("getRunningTasks", Int::class.javaPrimitiveType)
-            "unknown"
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            @Suppress("DEPRECATION")
+            val tasks = am.getRunningTasks(1)
+            tasks.firstOrNull()?.topActivity?.packageName ?: "unknown"
         } catch (e: Exception) {
             "unknown"
         }

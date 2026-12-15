@@ -29,7 +29,7 @@ class AgentCore(private val context: Context) {
     private val graphifyRepo = GraphifyRepository(context)
     private val analysisEngine = AnalysisEngine(context)
     private val universalAdapter = UniversalAdapter(context)
-    private val screenReader = ScreenReader(context)
+    private val screenReader get() = JarvisAccessibilityService.instance?.let { ScreenReader(it) }
     private val visionModule = VisionModule.getInstance(context)
     private val taskRouter = TaskRouter(context)
     private val appAnalyzer = AppAnalyzer(context)
@@ -82,17 +82,17 @@ RULES:
 - If a task is impossible to do safely, return: [{"action":"error","message":"reason"}]
 """.trimIndent()
 
-fun executeTask(cleanCommand: String) {
+fun executeTask(command: String) {
         workingMemory = TaskWorkingMemory()
         
         scope.launch {
             taskMutex.withLock {
                 try {
-                    val sanitized = PromptSanitizer.sanitize(cleanCommand)
+                    val sanitized = PromptSanitizer.sanitize(command)
                     when (sanitized) {
                         is PromptSanitizer.SanitizeResult.Rejected -> {
                             _state.value = AgentState.Error(sanitized.reason)
-                            return@taskMutex.withLock
+                            return@withLock
                         }
                         is PromptSanitizer.SanitizeResult.Suspicious -> {
                             _state.value = AgentState.Running("analyzing...")
@@ -103,7 +103,7 @@ fun executeTask(cleanCommand: String) {
                     val cleanCommand = when (sanitized) {
                         is PromptSanitizer.SanitizeResult.Suspicious -> sanitized.sanitized
                         is PromptSanitizer.SanitizeResult.Clean -> sanitized.text
-                        else -> cleanCommand
+                        else -> command
                     }
                     
                     _state.value = AgentState.Running("analyzing task...")
@@ -113,7 +113,7 @@ fun executeTask(cleanCommand: String) {
                 _state.value = AgentState.Running("reading screen...")
                 
                 val screenText = withContext(Dispatchers.IO) {
-                    screenReader.extractAllText()
+                    screenReader?.extractAllText() ?: ""
                 }
                 
                 _state.value = AgentState.Running("getting context...")
@@ -138,8 +138,8 @@ fun executeTask(cleanCommand: String) {
                         val validation = LLMResponseValidator.validate(rawJson)
                         val rawForParsing = if (!validation.isValid && validation.errors.isNotEmpty()) {
                             _state.value = AgentState.Error("Invalid response: ${validation.errors.first()}")
-                            graphifyRepo.logTask(cleanCommand, "failed: validation error", "", 0)
-                            return@fold
+                            graphifyRepo.logTask(command = cleanCommand, result = "failed: validation error", provider = "", latencyMs = 0)
+                            return@withLock
                         } else {
                             rawJson
                         }
@@ -155,8 +155,8 @@ fun executeTask(cleanCommand: String) {
                         
                         if (actions == null) {
                             _state.value = AgentState.Error("Could not parse AI response")
-                            graphifyRepo.logTask(cleanCommand, "failed: parse error", "", 0)
-                            return@fold
+                            graphifyRepo.logTask(command = cleanCommand, result = "failed: parse error", provider = "", latencyMs = 0)
+                            return@withLock
                         }
                         
                         _state.value = AgentState.Running("executing ${actions.size} actions...")
@@ -164,7 +164,7 @@ fun executeTask(cleanCommand: String) {
                         executeActions(actions)
                         
                         graphifyRepo.logTask(
-                            cleanCommand = cleanCommand,
+                            command = cleanCommand,
                             result = "success",
                             provider = universalAdapter.getProviderName(),
                             latencyMs = latency
@@ -183,15 +183,15 @@ fun executeTask(cleanCommand: String) {
                             else -> error.message ?: "Unknown error"
                         }
                         _state.value = AgentState.Error(msg)
-                        graphifyRepo.logTask(cleanCommand, "failed: $msg", "", 0)
+                        graphifyRepo.logTask(command = cleanCommand, result = "failed: $msg", provider = "", latencyMs = 0)
                     }
                 )
-            } catch (e: Exception) {
-                _state.value = AgentState.Error(e.message ?: "Unknown error")
-                graphifyRepo.logTask(cleanCommand, "failed: ${e.message}", "", 0)
+                } catch (e: Exception) {
+                    _state.value = AgentState.Error(e.message ?: "Unknown error")
+                    graphifyRepo.logTask(command = command, result = "failed: ${e.message}", provider = "", latencyMs = 0)
+                }
             }
         }
-    }
     }
 
     suspend fun testConnection(): Result<Long> {
@@ -270,7 +270,7 @@ fun executeTask(cleanCommand: String) {
                 }
                 Action.EXTRACT_TEXT -> {
                     val outputKey = action.outputKey ?: "page_text"
-                    val text = screenReader.extractAllText()
+                    val text = screenReader?.extractAllText() ?: ""
                     workingMemory.set(outputKey, text)
                 }
                 Action.ERROR -> {

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 class TutorialMode(private val context: Context) {
     
     private val voiceManager = VoiceManager(context)
-    private val modeFlow = MutableStateFlow(TutorialState.OFF)
+    private val modeFlow = MutableStateFlow<TutorialState>(TutorialState.Off)
     private val currentStepFlow = MutableStateFlow<TutorialStep?>(null)
     
     private var overlayWindow: WindowManager? = null
@@ -52,9 +52,10 @@ class TutorialMode(private val context: Context) {
         if (modeFlow.value != TutorialState.Guided) return
         
         val stepNum = stepHistory.size + 1
+        val description = action.message ?: action.action
         val narration = generateNarration(action)
         
-        val step = TutorialStep(stepNum, action.description ?: action.action, bounds, narration)
+        val step = TutorialStep(stepNum, description, bounds, narration)
         currentStepFlow.value = step
         
         showHighlight(bounds, narration)

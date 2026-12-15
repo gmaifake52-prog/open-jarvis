@@ -20,7 +20,7 @@ class PromptEngine(private val context: Context) {
     suspend fun analyzeIntent(prompt: String): Intent = withContext(Dispatchers.IO) {
         val resolvedPrompt = conversationContext.resolveReferences(prompt)
         
-        val intentJson = IntentAnalyzer.analyze(resolvedPrompt)
+        val intentJson = IntentAnalyzer.analyze(context, resolvedPrompt)
         
         parseIntentFromJson(resolvedPrompt, intentJson)
     }
@@ -191,15 +191,13 @@ Analyze the user's prompt and extract:
 Respond ONLY with JSON matching Intent schema.
     """.trimIndent()
     
-    suspend fun analyze(prompt: String): JSONObject = withContext(Dispatchers.IO) {
-        val adapter = UniversalAdapter.getModelManager(context)
-        val fullPrompt = "$systemPrompt\n\nUser prompt: $prompt"
-        
+    suspend fun analyze(context: Context, prompt: String): JSONObject = withContext(Dispatchers.IO) {
+        val adapter = UniversalAdapter(context)
         val result = adapter.complete(systemPrompt, prompt)
-        result.getOrNull()?.let { jsonStr ->
+        result.getOrNull()?.let { jsonStr: String ->
             try {
                 JSONObject(jsonStr.trim())
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 JSONObject()
             }
         } ?: JSONObject()

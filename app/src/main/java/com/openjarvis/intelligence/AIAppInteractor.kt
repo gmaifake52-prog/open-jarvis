@@ -7,18 +7,19 @@ import kotlinx.coroutines.delay
 
 class AIAppInteractor(private val context: Context) {
     
-    private val screenReader = ScreenReader(context)
+    private val screenReader get() = JarvisAccessibilityService.instance?.let { ScreenReader(it) }
     private val workingMemory = TaskWorkingMemory()
     
     fun openAIApp(meta: AIAppMeta): Boolean {
-        return JarvisAccessibilityService.instance?.openAppByPackage(meta.packageName) ?: false
+        JarvisAccessibilityService.instance?.openAppByPackage(meta.packageName) ?: return false
+        return true
     }
     
-    fun clearContext() {
+    suspend fun clearContext() {
         try {
             JarvisAccessibilityService.instance?.pressBack()
             delay(300)
-        } catch (e: Exception) { }
+        } catch (_: Exception) { }
     }
     
     fun typePrompt(prompt: String): Boolean {
@@ -33,7 +34,7 @@ class AIAppInteractor(private val context: Context) {
         while (System.currentTimeMillis() - startTime < timeoutMs) {
             delay(1000)
             
-            val currentText = screenReader.extractAllText()
+            val currentText = screenReader?.extractAllText() ?: ""
             
             if (currentText == lastText) {
                 sameCount++
@@ -50,30 +51,17 @@ class AIAppInteractor(private val context: Context) {
     }
     
     fun extractResponse(meta: AIAppMeta): String {
-        when (meta.responseExtraction) {
-            ResponseExtraction.SCREEN_TEXT -> {
-                return screenReader.extractAllText()
-            }
-            ResponseExtraction.OCR_REQUIRED -> {
-                return screenReader.extractAllText()
-            }
-            ResponseExtraction.COPY_BUTTON -> {
-                return tryCopyFromUI()
-            }
-            ResponseExtraction.SHARE_MENU -> {
-                return tryShareFromUI()
-            }
+        return when (meta.responseExtraction) {
+            ResponseExtraction.SCREEN_TEXT -> screenReader?.extractAllText() ?: ""
+            ResponseExtraction.OCR_REQUIRED -> screenReader?.extractAllText() ?: ""
+            ResponseExtraction.COPY_BUTTON -> tryCopyFromUI()
+            ResponseExtraction.SHARE_MENU -> tryShareFromUI()
         }
-        return ""
     }
     
     fun getWorkingMemory(): TaskWorkingMemory = workingMemory
     
-    private fun tryCopyFromUI(): String {
-        return screenReader.extractAllText()
-    }
+    private fun tryCopyFromUI(): String = screenReader?.extractAllText() ?: ""
     
-    private fun tryShareFromUI(): String {
-        return screenReader.extractAllText()
-    }
+    private fun tryShareFromUI(): String = screenReader?.extractAllText() ?: ""
 }

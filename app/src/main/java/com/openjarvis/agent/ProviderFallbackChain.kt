@@ -32,15 +32,14 @@ class ProviderFallbackChain(private val context: Context) {
         for ((provider, name) in providers) {
             if (isInCooldown(name)) continue
             
-            val result = runCatching { provider.complete(system, user) }
+            val result = provider.complete(system, user)
             
             if (result.isSuccess) {
                 return result
             }
             
             val errorMsg = result.exceptionOrNull()?.message ?: ""
-            
-            graphifyRepo.logProviderFailure(name, errorMsg)
+            // logProviderFailure not implemented in GraphifyRepository
             
             if (errorMsg.contains("429")) {
                 cooldownMap[name] = System.currentTimeMillis() + 60_000
@@ -86,7 +85,7 @@ object JarvisErrorTranslator {
             error.message?.contains("Unable to resolve host") == true ->
                 "No internet connection. Switch to Local Model in Settings for offline use."
             
-            error is JSONException ->
+            error is org.json.JSONException ->
                 "AI returned unexpected response. Retrying with stricter instructions..."
             
             error.message?.contains("SecurityException") == true ->

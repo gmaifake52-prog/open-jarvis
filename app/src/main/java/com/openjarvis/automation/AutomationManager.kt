@@ -123,8 +123,12 @@ class AutomationManager(private val context: Context) {
             }
         }
         
-        WorkManager.getInstance(context)
-            .enqueueUniqueWork(automation.id, ExistingWorkPolicy.REPLACE, request)
+        when (request) {
+            is androidx.work.OneTimeWorkRequest -> WorkManager.getInstance(context)
+                .enqueueUniqueWork(automation.id, ExistingWorkPolicy.REPLACE, request)
+            is androidx.work.PeriodicWorkRequest -> WorkManager.getInstance(context)
+                .enqueueUniquePeriodicWork(automation.id, androidx.work.ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
     }
     
     private fun cancelAutomation(id: String) {

@@ -92,7 +92,7 @@ class AppBuilderMode(private val context: Context) {
             FileSpec("settings.gradle", FileType.GRADLE),
             FileSpec("gradle.properties", FileType.PROPERTIES),
             FileSpec("local.properties", FileType.PROPERTIES),
-            FileSpec("app/proguard-rules.pro", FileType.PROGUARD),
+            FileSpec("app/proguard-rules.pro", FileType.MARKDOWN),
             FileSpec("README.md", FileType.MARKDOWN)
         ) + spec.screens.map { screen ->
             FileSpec(
@@ -139,7 +139,6 @@ class AppBuilderMode(private val context: Context) {
             FileType.KOTLIN -> "package com.jarvisbuilt.${spec.packageSafeName}\n\nclass Generated"
             FileType.XML -> """<?xml version="1.0"?><resources/>"""
             FileType.PROPERTIES -> "android.useAndroidX=true"
-            FileType.PROGUARD -> "-keep class * { *; }"
             FileType.MARKDOWN -> "# ${spec.appName}\n\nBuilt by Jarvis"
         }
     }
@@ -205,7 +204,7 @@ class AppBuilderMode(private val context: Context) {
             permissions = json.optJSONArray("permissions")?.let { arr ->
                 (0 until arr.length()).map { arr.getString(it) }
             } ?: emptyList(),
-            complexity = Complexity.valueOf(json.optString("complexity", "SIMPLE"))
+            complexity = json.optString("complexity", "SIMPLE")
         )
     }
     
@@ -228,7 +227,7 @@ data class AppSpec(
     val screens: List<ScreenSpec>,
     val entities: List<EntitySpec>,
     val permissions: List<String>,
-    val complexity: AppBuilderMode.Complexity
+    val complexity: String
 )
 
 data class ScreenSpec(

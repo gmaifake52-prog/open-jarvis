@@ -8,9 +8,9 @@ import kotlinx.coroutines.delay
 
 class SelfHealingExecutor(private val context: Context) {
     
-    private val screenReader = ScreenReader(context)
+    private val screenReader get() = com.openjarvis.accessibility.JarvisAccessibilityService.instance?.let { ScreenReader(it) }
     private val graphifyRepo = GraphifyRepository(context)
-    private val llm = UniversalAdapter.getModelManager(context)
+    private val llm = UniversalAdapter(context)
     
     private val maxAttempts = 3
     private val baseDelayMs = 1000L
@@ -23,25 +23,25 @@ class SelfHealingExecutor(private val context: Context) {
         
         val result = tryExecuteAction(action, context)
         
-        if (result.success) return result
+        if (result is ActionResult.Success) return result
         
         if (attempt >= maxAttempts) {
             return ActionResult.Failed("Could not complete after $maxAttempts attempts")
         }
         
-        val currentScreen = screenReader.extractAllText()
+        val currentScreen = screenReader?.extractAllText() ?: ""
         
         val healingPrompt = buildHealingPrompt(action, context, currentScreen, attempt)
         
         val alternativeResponse = try {
-            llm.complete(healingPrompt.first, healingPrompt.second)
+            llm.complete(healingPrompt.first, healingPrompt.second).getOrNull()
         } catch (e: Exception) {
             null
         }
         
         delay(baseDelayMs * attempt)
         
-        if (alternativeResponse != null) {
+        if (!alternativeResponse.isNullOrBlank()) {
             val alternativeAction = parseActionFromLLM(alternativeResponse)
             if (alternativeAction != null) {
                 return executeWithHealing(alternativeAction, context, attempt + 1)
@@ -57,11 +57,11 @@ class SelfHealingExecutor(private val context: Context) {
             
             when (action.action) {
                 Action.TAP -> {
-                    val tapped = service?.tapByText(action.text ?: "")
+                    val tapped = service?.tapByText(action.text ?: "") == true
                     ActionResult.Success(if (tapped) "tapped ${action.text}" else "tap failed")
                 }
                 Action.TYPE -> {
-                    val typed = service?.typeText(action.value ?: "")
+                    val typed = service?.typeText(action.value ?: "") == true
                     ActionResult.Success(if (typed) "typed ${action.value}" else "type failed")
                 }
                 Action.OPEN_APP -> {
@@ -86,7 +86,7 @@ class SelfHealingExecutor(private val context: Context) {
         attempt: Int
     ): Pair<String, String> {
         val system = """
-Action failed: ${action.description ?: action.action}
+Action failed: ${action.message ?: action.action}
 Expected to see: ${context.expectedState ?: "task completion"}
 Current screen shows: ${currentScreen.take(500)}
 Attempt: $attempt/$maxAttempts

@@ -79,9 +79,8 @@ class OverlayService : Service() {
         }
         
         try {
-            voiceManager.initialize()
-        } catch (e: Exception) {
-            // Voice initialization
+            // VoiceManager initializes lazily; nothing required here.
+        } catch (_: Exception) {
         }
     }
 

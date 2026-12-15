@@ -68,16 +68,16 @@ class ScreenshotCapture(private val context: Context) {
     fun capture(): Bitmap? {
         if (!isCapturing || imageReader == null) return null
 
-        val surface = imageReader?.surface ?: return null
-        
         try {
+            val reader = imageReader ?: return null
+            val metrics = context.resources.displayMetrics
             mediaProjection?.createVirtualDisplay(
                 "Screenshot",
-                surface.width,
-                surface.height,
-                surface.allocation,
-                surface.allocation,
-                surface,
+                reader.width,
+                reader.height,
+                metrics.densityDpi,
+                android.hardware.display.DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
                 null,
                 handler
             )

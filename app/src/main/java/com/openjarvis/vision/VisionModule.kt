@@ -43,14 +43,12 @@ class VisionModule(private val context: Context) {
                 val blocks = visionText.textBlocks.map { block ->
                     OCRBlock(
                         text = block.text,
-                        confidence = block.confidence,
                         boundingBox = block.boundingBox?.let { rect ->
                             BoundingBox(rect.left, rect.top, rect.right, rect.bottom)
                         },
                         lines = block.lines.map { line ->
                             OCRLine(
                                 text = line.text,
-                                confidence = line.confidence,
                                 boundingBox = line.boundingBox?.let { rect ->
                                     BoundingBox(rect.left, rect.top, rect.right, rect.bottom)
                                 }
@@ -80,14 +78,12 @@ class VisionModule(private val context: Context) {
 
     data class OCRBlock(
         val text: String,
-        val confidence: Float,
         val boundingBox: BoundingBox?,
         val lines: List<OCRLine>
     )
 
     data class OCRLine(
         val text: String,
-        val confidence: Float,
         val boundingBox: BoundingBox?
     )
 

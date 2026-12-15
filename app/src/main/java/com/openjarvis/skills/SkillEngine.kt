@@ -26,7 +26,7 @@ class SkillEngine(private val context: Context) {
         val jsonFiles = skillsDir.listFiles { _, name -> name.endsWith(".json") }
         
         skillsCache.clear()
-        jsonFiles?.forEach { file ->
+        jsonFiles?.forEach { file: File ->
             try {
                 val json = JSONObject(file.readText())
                 skillsCache.add(parseSkill(json))
@@ -39,22 +39,24 @@ class SkillEngine(private val context: Context) {
     }
     
     private fun copyBuiltinSkillsIfNeeded() {
-        val builtinDir = File(context.assets, "skills")
-        if (!builtinDir.exists()) return
-        
-        builtinDir.listFiles()?.forEach { assetFile ->
-            val destFile = File(skillsDir, assetFile.name)
-            if (!destFile.exists()) {
+        try {
+            val assetNames = context.assets.list("skills") ?: return
+            assetNames.forEach { assetName ->
                 try {
-                    context.assets.open("skills/${assetFile.name}").use { input ->
-                        destFile.outputStream().use { output ->
-                            input.copyTo(output)
+                    val destFile = File(skillsDir, assetName)
+                    if (!destFile.exists()) {
+                        context.assets.open("skills/$assetName").use { input ->
+                            destFile.outputStream().use { output ->
+                                input.copyTo(output)
+                            }
                         }
                     }
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }
             }
+        } catch (_: Exception) {
+            // no bundled skills
         }
     }
     
@@ -226,7 +228,9 @@ Actions: [$actionsJson]
             llmHint = "Custom action sequence",
             actionTemplate = actions,
             successVerification = "Task completed",
-            tags = listOf("generated", "custom")
+            tags = listOf("generated", "custom"),
+            usageCount = 0,
+            successRate = 0f
         )
     }
     

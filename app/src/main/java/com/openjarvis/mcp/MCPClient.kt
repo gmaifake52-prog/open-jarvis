@@ -84,8 +84,8 @@ class MCPClient(
             client.newCall(request).execute().use { response ->
                 val body = response.body?.string() ?: return@withContext emptyList()
                 val json = JSONObject(body)
-                val toolsArray = json.optJSONArray("result")?.optJSONArray("tools")
-                    ?: JSONArray()
+                val resultObj = json.optJSONObject("result")
+                val toolsArray = resultObj?.optJSONArray("tools") ?: JSONArray()
                 
                 availableTools = (0 until toolsArray.length()).map { i ->
                     val tool = toolsArray.getJSONObject(i)

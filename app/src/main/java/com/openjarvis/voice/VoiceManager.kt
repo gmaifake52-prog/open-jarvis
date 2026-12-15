@@ -247,6 +247,5 @@ class VoiceManager(private val context: Context) {
             ttsEngine.release()
         }
         systemEngine.release()
-        scope.cancel()
     }
 }
